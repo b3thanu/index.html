@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Audio Recorder - Secure Host</title>
+  <style>
+    body { font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; background-color: #f8f9fa; }
+    .card { background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); text-align: center; width: 320px; }
+    button { padding: 12px 20px; margin: 8px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; transition: opacity 0.2s; }
+    #recordBtn { background-color: #dc3545; color: white; }
+    #stopBtn { background-color: #6c757d; color: white; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    #status { margin-top: 15px; font-size: 0.9rem; color: #555; }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <h2>Voice to Drive</h2>
+    <p>Host: GitHub Pages</p>
+    
+    <div>
+      <button id="recordBtn">Record</button>
+      <button id="stopBtn" disabled>Stop</button>
+    </div>
+    
+    <div id="status">Ready</div>
+    <audio id="playback" controls style="display:none; width: 100%; margin-top: 15px;"></audio>
+  </div>
+
+  <script>
+    // PASTE YOUR GOOGLE APPS SCRIPT WEB APP URL HERE
+    const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbywhLjh0EJic_AvjnhlwFMsPx6lSgZCMKd6GBHa0-sMkdVyXfpwKYEph-c7vwC4b5wuAg/exec";
+
+    let mediaRecorder;
+    let audioChunks = [];
+
+    const recordBtn = document.getElementById('recordBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const statusDiv = document.getElementById('status');
+    const playback = document.getElementById('playback');
+
+    recordBtn.onclick = async () => {
+      try {
+        // Request microphone access ONLY on user click to satisfy browser security
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        
+        mediaRecorder = new MediaRecorder(stream);
+        audioChunks = [];
+
+        mediaRecorder.ondataavailable = (event) => {
+          if (event.data.size > 0) audioChunks.push(event.data);
+        };
+
+        mediaRecorder.onstop = handleUpload;
+
+        mediaRecorder.start();
+        recordBtn.disabled = true;
+        stopBtn.disabled = false;
+        statusDiv.innerText = "🔴 Recording...";
+        playback.style.display = 'none';
+        
+      } catch (err) {
+        statusDiv.innerText = "Error: " + err.message;
+        console.error("Mic access failed:", err);
+      }
+    };
+
+    stopBtn.onclick = () => {
+      mediaRecorder.stop();
+      recordBtn.disabled = false;
+      stopBtn.disabled = true;
+      statusDiv.innerText = "Processing...";
+    };
+
+    function handleUpload() {
+      const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+      
+      // Create local preview
+      const audioUrl = URL.createObjectURL(audioBlob);
+      playback.src = audioUrl;
+      playback.style.display = 'block';
+
+      // Convert to Base64 and send to Google Drive
+      const reader = new FileReader();
+      reader.readAsDataURL(audioBlob);
+      reader.onloadend = () => {
+        const base64Data = reader.result;
+        
+        statusDiv.innerText = "Uploading to Drive...";
+        
+        fetch(GOOGLE_SCRIPT_URL, {
+          method: "POST",
+          mode: "no-cors", // Bypasses CORS issues when sending to Google Apps Script
+          body: base64Data
+        })
+        .then(() => {
+          statusDiv.innerText = "✅ Successfully saved to Drive!";
+          statusDiv.style.color = "green";
+        })
+        .catch(error => {
+          statusDiv.innerText = "❌ Upload failed.";
+          statusDiv.style.color = "red";
+          console.error(error);
+        });
+      };
+    }
+  </script>
+</body>
+</html>
